@@ -62,6 +62,54 @@ class TestFieldFeatures(unittest.TestCase):
         for f in fields:
             np.testing.assert_allclose(f, 0, atol=1e-12)
 
+    def test_oblique_phase_reconstruction(self):
+        """
+        Concept: Phase accuracy under oblique incidence.
+        Specifically catches mutations in the k-phase factor (e.g., kx+ky vs kx-ky).
+        """
+        # Set oblique incidence in both X and Y
+        self.modes.set_direction(kx0=0.15, ky0=0.15)
+        layers = [Layer(n=1), Layer(n=1.5, t=0.1), Layer(n=1)]
+        sim = Simulation(self.modes, layers, keep_modes=True)
+        sim.run(Ex=1, Ey=0)
+        zs, fields = sim.get_internal_field(dz=0.05)
+        
+        # Grid size must be >= n_modes to avoid negative padding in original render_fields
+        nx, ny = 32, 32 
+        px, py, EX, EY = sim.render_fields(nx, ny, fields)
+        
+        # At (0,0), the phase should be zero (exp(0) = 1)
+        # At (px, py), the phase shift should be exp(1j * (kx0*px + ky0*py) * k0)
+        test_idx_x, test_idx_y = 5, 5
+        x_coord, y_coord = px[test_idx_y, test_idx_x], py[test_idx_y, test_idx_x]
+        
+        # Calculate expected phase shift manually
+        expected_phase = np.exp(1j * (0.15 * x_coord + 0.15 * y_coord) * self.modes.k0)
+        
+        # Check relative phase at that point compared to origin
+        actual_phase_relative = EX[0, test_idx_y, test_idx_x] / EX[0, 0, 0]
+        np.testing.assert_allclose(np.angle(actual_phase_relative), np.angle(expected_phase), atol=1e-10,
+                                   err_msg="Oblique phase reconstruction error (Possible sign flip in k-phase)")
+
+    def test_spatial_resolution_normalization(self):
+        """
+        Concept: Scaling Invariance.
+        Increasing the rendering resolution (grid points) should not 
+        change the absolute magnitude of the reconstructed field.
+        """
+        layers = [Layer(n=1), Layer(n=1.5, t=0.1), Layer(n=1)]
+        sim = Simulation(self.modes, layers, keep_modes=True)
+        sim.run(Ex=1, Ey=0)
+        zs, fields = sim.get_internal_field(dz=0.05)
+        
+        # Compare 15x15 vs 20x20 rendering (must be >= harmonics)
+        _, _, EX_low, _ = sim.render_fields(15, 15, fields)
+        _, _, EX_high, _ = sim.render_fields(20, 20, fields)
+        
+        # The value at the origin (or any equivalent point) should be the same
+        np.testing.assert_allclose(EX_low[0, 0, 0], EX_high[0, 0, 0], atol=1e-10,
+                                   err_msg="Spatial resolution normalization failed")
+
     def test_rendering_logic(self):
         """
         Concept: Spatial Reconstruction.
