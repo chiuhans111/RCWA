@@ -1,9 +1,16 @@
+from typing import Tuple
 import numpy as np
 from .isotropic import homogeneous_isotropic_matrix
 from .utils import block_matrix
 
-def get_modes(harmonics_x, harmonics_y):
-    # get flatten modes
+
+def get_modes(harmonics_x: int, harmonics_y: int) -> Tuple[np.ndarray, np.ndarray, Tuple[int, int]]:
+    """
+    Generates the grid of Fourier harmonics indices.
+    
+    Returns:
+        (mx, my, shape): Flattened indices and the 2D grid shape.
+    """
     mx = np.arange(-harmonics_x, harmonics_x+1)
     my = np.arange(-harmonics_y, harmonics_y+1)
     mx, my = np.meshgrid(mx, my)
@@ -13,8 +20,10 @@ def get_modes(harmonics_x, harmonics_y):
     return mx, my, mode_shape
 
 
-def convolution_matrix(u, mx, my):
-    # build convolution matrix for the last 2 axis of u
+def convolution_matrix(u: np.ndarray, mx: np.ndarray, my: np.ndarray) -> np.ndarray:
+    """
+    Builds a Toeplitz-like convolution matrix from a spatial material distribution.
+    """
     uf = np.fft.fft2(u) / u.shape[-1] / u.shape[-2]
     ix = mx[:, None] - mx[None, :]
     iy = my[:, None] - my[None, :]
@@ -23,7 +32,11 @@ def convolution_matrix(u, mx, my):
 
 
 class Modes:
-    def __init__(self, wavelength, kx0, ky0, period_x, period_y, harmonics_x, harmonics_y):
+    """
+    Represents the Fourier mode expansion of the electromagnetic fields.
+    """
+    def __init__(self, wavelength: float, kx0: float, ky0: float, 
+                 period_x: float, period_y: float, harmonics_x: int, harmonics_y: int):
         self.wavelength = wavelength
         self.period_x = period_x
         self.period_y = period_y
@@ -36,17 +49,16 @@ class Modes:
         self.k0 = 2*np.pi / self.wavelength
         self.set_direction(kx0, ky0)
 
- 
-    def set_direction(self, kx0, ky0):
+    def set_direction(self, kx0: float, ky0: float):
+        """Updates the incident wavevector direction and base media mode matrices."""
         self.kx0 = kx0
         self.ky0 = ky0
         self.kx = self.kx0 + self.gx * self.mx
         self.ky = self.ky0 + self.gy * self.my
         self.LAM0, self.W0 = homogeneous_isotropic_matrix(1, 1, self.kx, self.ky)
 
-
-    def convolution_matrix(self, u):
-        # build convolution matrix for the last 2 axis of u
+    def convolution_matrix(self, u: np.ndarray) -> np.ndarray:
+        """Helper to build a convolution matrix for this mode expansion."""
         return convolution_matrix(u, self.mx, self.my)
 
 
